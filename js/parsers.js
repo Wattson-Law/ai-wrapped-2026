@@ -236,9 +236,11 @@ function detectSessionPlatform(item, sourceName = "") {
   if (hint.includes("deepseek")) return "deepseek";
   if (hint.includes("chatgpt") || hint.includes("openai")) return "chatgpt";
   if (hint.includes("claude")) return "claude";
+  if (hint.includes("gemini")) return "gemini";
+  if (hint.includes("glm") || hint.includes("chatglm") || hint.includes("智谱")) return "glm";
   if (hint.includes("kimi")) return "kimi";
   if (hint.includes("doubao") || hint.includes("豆包")) return "doubao";
-  if (hint.includes("qwen") || hint.includes("通义")) return "qwen";
+  if (hint.includes("qwen") || hint.includes("通义") || hint.includes("千问")) return "qwen";
 
   return "generic";
 }
@@ -610,9 +612,11 @@ function guessPlatformFromText(text, sourceName = "") {
   if (sample.includes("deepseek")) return "deepseek";
   if (sample.includes("chatgpt") || sample.includes("openai")) return "chatgpt";
   if (sample.includes("claude") || sample.includes("anthropic")) return "claude";
+  if (sample.includes("gemini")) return "gemini";
+  if (sample.includes("glm") || sample.includes("智谱")) return "glm";
   if (sample.includes("kimi")) return "kimi";
   if (sample.includes("doubao") || sample.includes("豆包")) return "doubao";
-  if (sample.includes("qwen") || sample.includes("通义")) return "qwen";
+  if (sample.includes("qwen") || sample.includes("通义") || sample.includes("千问")) return "qwen";
   return "generic";
 }
 
@@ -926,9 +930,11 @@ const PLATFORM_NAMES = {
   deepseek: "DeepSeek",
   chatgpt: "ChatGPT",
   claude: "Claude",
+  gemini: "Gemini",
+  glm: "GLM",
   kimi: "Kimi",
   doubao: "豆包",
-  qwen: "通义千问",
+  qwen: "Qwen",
   openwebui: "OpenWebUI",
   mixed: "多平台 AI",
   generic: "AI 助手",

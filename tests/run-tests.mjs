@@ -10,6 +10,9 @@ import { analyzeConversations, maskTitle } from "../js/analyzer.js";
 import { buildDemoExport } from "../js/demo-data.js";
 import { signCodePayload, isValidOfflineCode } from "../js/redeem.js";
 import { encodeSharePayload, decodeSharePayload } from "../js/exporter.js";
+import { AI_GIRL_ORDER, getSlideCompanion, getSpriteUrl, resolveGirlId } from "../js/characters.js";
+import fs from "node:fs";
+import path from "node:path";
 
 function buildTestZip(files, method = 8) {
   const localParts = [];
@@ -305,9 +308,11 @@ async function run() {
     assert.ok(stats.thinkChars >= 200000);
     assert.ok(stats.lateNightObsession && stats.lateNightObsession.count >= 10);
 
-    const encoded = encodeSharePayload(stats);
+    const encoded = encodeSharePayload(stats, { girlId: "qwen", style: "pixel" });
     const decoded = decodeSharePayload(encoded);
     assert.equal(decoded.isSharedView, true);
+    assert.equal(decoded.sharedGirlId, "qwen");
+    assert.equal(decoded.sharedStyle, "pixel");
     assert.equal(decoded.lateNightObsession.term, stats.lateNightObsession.term);
     assert.equal(decoded.lateNightObsession.count, stats.lateNightObsession.count);
 
@@ -315,6 +320,25 @@ async function run() {
     assert.equal(isValidOfflineCode(valid), true);
     assert.equal(isValidOfflineCode("AI26-K7M9-AAAA"), false);
     assert.equal(maskTitle("凌晨三点排错指南"), "凌晨****指南");
+  });
+
+  // 8. 7位官方 AI 娘资产完整性 & 动态表情台词映射
+  await test("All 7 ai-girl-overdose character sprites & dynamic slide poses verified", () => {
+    const rootDir = path.resolve(import.meta.dirname, "..");
+    const poses = ["face", "idle", "talk", "think", "audit", "type", "cheer", "hang-limp", "hang-surprise", "hang-kick1"];
+    for (const gid of AI_GIRL_ORDER) {
+      for (const pose of poses) {
+        const rel = getSpriteUrl(gid, pose).replace(/^\.\//, "");
+        assert.ok(fs.existsSync(path.join(rootDir, rel)), `Missing sprite: ${rel}`);
+      }
+    }
+    assert.equal(resolveGirlId("chatgpt"), "gpt");
+    assert.equal(resolveGirlId("qwen"), "qwen");
+    const stats = analyzeConversations(parseExportData(buildDemoExport()), { year: 2026 });
+    const puaSlide = getSlideCompanion(3, stats, "deepseek");
+    assert.equal(puaSlide.pose, "hang-limp", "high PUA demo should trigger hang-limp sprite");
+    const nightSlide = getSlideCompanion(4, stats, "qwen");
+    assert.equal(nightSlide.pose, "hang-surprise", "late night demo should trigger hang-surprise sprite");
   });
 
   console.log(`\nAll ${passed} full-format tests passed!`);

@@ -1,48 +1,76 @@
 /**
- * 交付与裂变导出引擎：
- * 1. 零后端脱敏分享链接编码/解码（URL Hash 承载精简统计，无需服务器即可分享给好友，底部自带“我也要测”）
- * 2. 高清 1080x1920 竖版 PNG 总结海报（B站动态 / 专栏 / 朋友圈直接发）
- * 3. 9:16 竖版整活短视频录制（Canvas 动效 + Web Audio 合成 BGM + MediaRecorder 一键下载）
+ * 交付与裂变导出引擎（AI 娘出镜 + Mira / 像素双皮肤同步版）：
+ * 1. 零后端脱敏分享链接编码/解码（保留所选 AI 娘与 Mira/像素风格）
+ * 2. 高清 1080x1920 竖版 PNG 总结海报（AI 娘立绘直接绘入，Pixel 模式自动点阵化！）
+ * 3. 9:16 竖版整活短视频录制（6 幕不同表情 AI 娘动态出镜 + Web Audio 合成 BGM + MediaRecorder）
  * 4. 完整原始统计 JSON / CSV 导出
  */
 
 import { createRecordingAudioTrack } from "./bgm.js";
+import { getGirl, getSpriteUrl, resolveGirlId } from "./characters.js";
 
-const THEME_PALETTES = {
-  cyber: {
-    bg1: "#090b12",
-    bg2: "#13192a",
-    card: "rgba(255,255,255,0.06)",
-    border: "rgba(245,197,66,0.34)",
-    accent: "#f5c542",
-    cyan: "#38e8c6",
-    danger: "#ff4d6d",
-    text: "#f4f6fb",
-    muted: "#9aa5bc",
-  },
-  dossier: {
-    bg1: "#12090b",
-    bg2: "#240f14",
-    card: "rgba(255,255,255,0.06)",
-    border: "rgba(255,77,109,0.42)",
-    accent: "#ff4d6d",
-    cyan: "#f5c542",
-    danger: "#ff758f",
-    text: "#fff4f6",
-    muted: "#c7a3ab",
-  },
-  editorial: {
-    bg1: "#f6f1e7",
-    bg2: "#ebe1cf",
-    card: "rgba(24,20,16,0.06)",
-    border: "rgba(24,20,16,0.18)",
-    accent: "#c84b31",
-    cyan: "#2d6a4f",
-    danger: "#b5173d",
-    text: "#181410",
-    muted: "#5f5549",
-  },
-};
+const BAYER_4X4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+
+function getExportPalette(style, dark) {
+  if (style === "pixel" && dark) {
+    return {
+      bg1: "#13161c",
+      bg2: "#181c24",
+      card: "#1b1f28",
+      bubble: "#1a253a",
+      border: "#55627a",
+      accent: "#6c9bf2",
+      coral: "#f07b64",
+      emerald: "#4ade80",
+      text: "#f4f2ee",
+      muted: "#9ca3aa",
+      pixel: true,
+    };
+  }
+  if (style === "pixel") {
+    return {
+      bg1: "#f6f3eb",
+      bg2: "#ebe6da",
+      card: "#fffdf8",
+      bubble: "#e8effc",
+      border: "#2c313a",
+      accent: "#2a58c0",
+      coral: "#ec6a52",
+      emerald: "#1f7a53",
+      text: "#16181a",
+      muted: "#585e62",
+      pixel: true,
+    };
+  }
+  if (dark) {
+    return {
+      bg1: "#111315",
+      bg2: "#181b20",
+      card: "#1b1e24",
+      bubble: "#1b2538",
+      border: "rgba(248,246,242,0.16)",
+      accent: "#6c9bf2",
+      coral: "#f07b64",
+      emerald: "#4ade80",
+      text: "#f4f2ee",
+      muted: "#9ca3aa",
+      pixel: false,
+    };
+  }
+  return {
+    bg1: "#f8f6f2",
+    bg2: "#f0ede7",
+    card: "#ffffff",
+    bubble: "#e9effb",
+    border: "rgba(27,29,30,0.18)",
+    accent: "#2a58c0",
+    coral: "#ec6a52",
+    emerald: "#1f7a53",
+    text: "#16181a",
+    muted: "#585e62",
+    pixel: false,
+  };
+}
 
 function fmtNum(n) {
   return Number(n || 0).toLocaleString("zh-CN");
@@ -53,13 +81,72 @@ function fmtWan(n) {
   return fmtNum(n);
 }
 
+function loadImage(src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = "anonymous";
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function drawSprite(ctx, img, cx, cy, maxH, pixelMode = false) {
+  if (!img || !img.naturalWidth || !img.naturalHeight) return;
+  const ratio = img.naturalWidth / img.naturalHeight;
+  const dh = maxH;
+  const dw = Math.round(dh * ratio);
+  const dx = Math.round(cx - dw / 2);
+  const dy = Math.round(cy - dh / 2);
+
+  if (!pixelMode) {
+    ctx.drawImage(img, dx, dy, dw, dh);
+    return;
+  }
+
+  // Pixel 模式下用离屏 Canvas 做 Bayer 抖动点阵缩放
+  const ph = 72;
+  const pw = Math.max(24, Math.round(ph * ratio));
+  const off = document.createElement("canvas");
+  off.width = pw;
+  off.height = ph;
+  const octx = off.getContext("2d");
+  octx.imageSmoothingEnabled = false;
+  octx.drawImage(img, 0, 0, pw, ph);
+  try {
+    const idata = octx.getImageData(0, 0, pw, ph);
+    const d = idata.data;
+    for (let y = 0; y < ph; y++) {
+      for (let x = 0; x < pw; x++) {
+        const i = (y * pw + x) * 4;
+        if (d[i + 3] < 40) {
+          d[i + 3] = 0;
+          continue;
+        }
+        d[i + 3] = 255;
+        const th = (BAYER_4X4[((y & 3) << 2) | (x & 3)] / 16 - 0.5) * 18;
+        d[i] = Math.max(0, Math.min(255, Math.round((d[i] + th) / 36) * 36));
+        d[i + 1] = Math.max(0, Math.min(255, Math.round((d[i + 1] + th) / 36) * 36));
+        d[i + 2] = Math.max(0, Math.min(255, Math.round((d[i + 2] + th) / 36) * 36));
+      }
+    }
+    octx.putImageData(idata, 0, 0);
+  } catch {}
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(off, dx, dy, dw, dh);
+  ctx.restore();
+}
+
 // ======================================================
 // 1. 零后端脱敏分享链接（URL Hash Base64URL）
 // ======================================================
 
-export function encodeSharePayload(stats) {
+export function encodeSharePayload(stats, extra = {}) {
   const slim = {
-    v: 1,
+    v: 2,
+    g: resolveGirlId(extra.girlId || stats.girlId || stats.platform),
+    stStyle: extra.style || "mira",
     pl: stats.platformLabel,
     yl: stats.yearLabel,
     ts: stats.totalSessions,
@@ -109,7 +196,9 @@ export function decodeSharePayload(encoded) {
 
   return {
     isSharedView: true,
-    platform: "shared",
+    sharedGirlId: slim.g || "deepseek",
+    sharedStyle: slim.stStyle || "mira",
+    platform: slim.g || "shared",
     platformLabel: slim.pl || "AI 助手",
     yearLabel: slim.yl || "2026 年",
     effectiveYear: 2026,
@@ -174,17 +263,35 @@ export function decodeSharePayload(encoded) {
 }
 
 // ======================================================
-// 2. Canvas 绘图工具 & 1080x1920 高清总结海报导出
+// 2. Canvas 绘图工具 & AI 娘 1080x1920 高清总结海报导出
 // ======================================================
 
-function roundRect(ctx, x, y, w, h, r) {
+function drawBox(ctx, x, y, w, h, r, fill, stroke, pixel = false, drop = false) {
+  const rad = pixel ? 0 : r;
+  if (pixel && drop) {
+    ctx.fillStyle = "rgba(0,0,0,0.22)";
+    ctx.fillRect(x + 6, y + 6, w, h);
+  }
   ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
+  if (rad === 0) {
+    ctx.rect(x, y, w, h);
+  } else {
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+  if (fill) {
+    ctx.fillStyle = fill;
+    ctx.fill();
+  }
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = pixel ? 4 : 2;
+    ctx.stroke();
+  }
 }
 
 function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 4) {
@@ -215,9 +322,13 @@ function drawWrappedText(ctx, text, x, y, maxWidth, lineHeight, maxLines = 4) {
   return curY;
 }
 
-export function renderSummaryPosterCanvas(stats, themeKey = "cyber", opts = {}) {
-  const { watermark = false, redact = true } = opts;
-  const p = THEME_PALETTES[themeKey] || THEME_PALETTES.cyber;
+export async function renderSummaryPosterCanvas(stats, opts = {}) {
+  const { style = "mira", dark = false, girlId = "deepseek", watermark = false } = opts;
+  const p = getExportPalette(style, dark);
+  const girl = getGirl(girlId);
+  const isHarsh = stats.harshCount > stats.politeCount || stats.puaIndex >= 50;
+  const heroPose = isHarsh ? "hang-limp" : "cheer";
+  const spriteImg = await loadImage(getSpriteUrl(girl.id, heroPose));
 
   const W = 1080;
   const H = 1920;
@@ -226,58 +337,56 @@ export function renderSummaryPosterCanvas(stats, themeKey = "cyber", opts = {}) 
   canvas.height = H;
   const ctx = canvas.getContext("2d");
 
-  // 背景渐变
+  const fontMain = p.pixel
+    ? "'Fusion Pixel 12px Proportional Simplified Chinese', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    : "'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif";
+
+  // 底纹背景
   const grad = ctx.createLinearGradient(0, 0, W, H);
   grad.addColorStop(0, p.bg1);
   grad.addColorStop(1, p.bg2);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, W, H);
 
-  // 顶部氛围光晕
-  const glow = ctx.createRadialGradient(W * 0.8, 220, 40, W * 0.8, 220, 520);
-  glow.addColorStop(0, p.accent + "30");
-  glow.addColorStop(1, "transparent");
-  ctx.fillStyle = glow;
-  ctx.fillRect(0, 0, W, 900);
-
-  // 极细网格线
-  ctx.strokeStyle = p.border;
-  ctx.globalAlpha = 0.14;
-  ctx.lineWidth = 1;
-  for (let gx = 60; gx < W; gx += 120) {
-    ctx.beginPath();
-    ctx.moveTo(gx, 0);
-    ctx.lineTo(gx, H);
-    ctx.stroke();
+  // 纸面点阵 / 像素网格
+  ctx.fillStyle = p.border;
+  ctx.globalAlpha = 0.25;
+  for (let gy = 32; gy < H; gy += 36) {
+    for (let gx = 32; gx < W; gx += 36) {
+      ctx.fillRect(gx, gy, p.pixel ? 3 : 2, p.pixel ? 3 : 2);
+    }
   }
   ctx.globalAlpha = 1;
 
-  // 顶栏标签
+  // 顶栏标题
   ctx.fillStyle = p.accent;
-  ctx.font = "700 30px 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText(`2026 人机年度体检档案 · ${stats.platformLabel.toUpperCase()}`, 72, 118);
+  ctx.font = `700 28px ${fontMain}`;
+  ctx.fillText(`AI26 · ${girl.fullName} 年度审讯档案 (${stats.yearLabel})`, 68, 108);
 
-  // 称号徽章
-  roundRect(ctx, 72, 152, 260, 52, 26);
-  ctx.fillStyle = p.accent + "22";
-  ctx.fill();
-  ctx.strokeStyle = p.accent;
-  ctx.lineWidth = 2;
-  ctx.stroke();
+  // 左上：称号与副标题；右上：AI 娘立绘直接出镜！
+  drawBox(ctx, 68, 140, 250, 50, 25, p.bubble, p.accent, p.pixel, false);
   ctx.fillStyle = p.accent;
-  ctx.font = "700 24px monospace";
-  ctx.fillText(stats.persona.badge, 102, 187);
+  ctx.font = `800 24px monospace`;
+  ctx.fillText(stats.persona.badge, 94, 173);
 
-  // 主称号
   ctx.fillStyle = p.text;
-  ctx.font = "900 72px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  let y = drawWrappedText(ctx, stats.persona.title, 72, 290, W - 144, 88, 2);
+  ctx.font = `900 62px ${fontMain}`;
+  let y = drawWrappedText(ctx, stats.persona.title, 68, 272, 620, 78, 2);
 
   ctx.fillStyle = p.muted;
-  ctx.font = "400 32px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  y = drawWrappedText(ctx, stats.persona.subtitle, 72, y + 12, W - 144, 48, 2);
+  ctx.font = `500 28px ${fontMain}`;
+  y = drawWrappedText(ctx, stats.persona.subtitle, 68, y + 10, 620, 42, 3);
 
-  // 核心 4 宫格数据卡片
+  // 右上 AI 娘卡框
+  drawBox(ctx, 718, 136, 294, 336, 24, p.bubble, p.accent, p.pixel, true);
+  drawSprite(ctx, spriteImg, 865, 298, 290, p.pixel);
+  ctx.fillStyle = p.accent;
+  ctx.font = `700 21px ${fontMain}`;
+  ctx.textAlign = "center";
+  ctx.fillText(isHarsh ? "「工伤费结一下…」" : "「今年辛苦啦！」", 865, 456);
+  ctx.textAlign = "left";
+
+  // 4 宫格核心指标
   const cards = [
     {
       label: "人机对话总字数",
@@ -288,214 +397,220 @@ export function renderSummaryPosterCanvas(stats, themeKey = "cyber", opts = {}) 
     {
       label: stats.thinkChars > 0 ? "AI 深度思考链" : "重生成打回次数",
       value: stats.thinkChars > 0 ? fmtWan(stats.thinkChars) : `${fmtNum(stats.regenerateCount)} 次`,
-      sub: stats.thinkChars > 0 ? `R1 内心戏烧干算力 · 重生成 ${stats.regenerateCount} 次` : `活跃 ${stats.activeDays} 天 · 最长连聊 ${stats.streak.days} 天`,
-      color: p.cyan,
+      sub: stats.thinkChars > 0 ? `后台内心戏烧干 · 打回 ${stats.regenerateCount} 次` : `活跃 ${stats.activeDays} 天 · 连聊 ${stats.streak.days} 天`,
+      color: p.emerald,
     },
     {
       label: "赛博 PUA 指数",
       value: `${stats.puaIndex}%`,
       sub: `礼貌 ${stats.politeCount} 次 vs 暴躁返工 ${stats.harshCount} 次`,
-      color: p.danger,
+      color: p.coral,
     },
     {
-      label: "凌晨 0–5 点破防",
-      value: `${fmtNum(stats.lateNightCount)} 次`,
+      label: stats.lateNightObsession ? `凌晨追问「${stats.lateNightObsession.term}」` : "凌晨 0–5 点破防",
+      value: `${fmtNum(stats.lateNightObsession ? stats.lateNightObsession.count : stats.lateNightCount)} 次`,
       sub: stats.latestNight
-        ? `最晚 ${stats.latestNight.date.slice(5)} ${stats.latestNight.time}`
-        : `占比 ${stats.lateNightPct}% · 睡眠作息良好`,
-      color: p.accent,
+        ? `最晚 ${stats.latestNight.date.slice(5)} ${stats.latestNight.time} · 深夜共 ${stats.lateNightCount} 次`
+        : `深夜占比 ${stats.lateNightPct}%`,
+      color: p.coral,
     },
   ];
 
-  const cardW = (W - 144 - 28) / 2;
-  const cardH = 240;
-  const gridTop = y + 36;
+  const cardW = (W - 136 - 28) / 2;
+  const cardH = 236;
+  const gridTop = Math.max(y + 36, 512);
 
   cards.forEach((c, i) => {
-    const cx = 72 + (i % 2) * (cardW + 28);
-    const cy = gridTop + Math.floor(i / 2) * (cardH + 28);
-    roundRect(ctx, cx, cy, cardW, cardH, 28);
-    ctx.fillStyle = p.card;
-    ctx.fill();
-    ctx.strokeStyle = p.border;
-    ctx.lineWidth = 2;
-    ctx.stroke();
+    const cx = 68 + (i % 2) * (cardW + 28);
+    const cy = gridTop + Math.floor(i / 2) * (cardH + 26);
+    drawBox(ctx, cx, cy, cardW, cardH, 24, p.card, p.border, p.pixel, true);
 
     ctx.fillStyle = p.muted;
-    ctx.font = "600 26px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-    ctx.fillText(c.label, cx + 32, cy + 58);
+    ctx.font = `700 25px ${fontMain}`;
+    ctx.fillText(c.label, cx + 28, cy + 54);
 
     ctx.fillStyle = c.color;
-    ctx.font = "900 62px 'Segoe UI', 'PingFang SC', monospace";
-    ctx.fillText(c.value, cx + 32, cy + 146);
+    ctx.font = `900 58px monospace`;
+    ctx.fillText(c.value, cx + 28, cy + 140);
 
     ctx.fillStyle = p.muted;
-    ctx.font = "400 22px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-    drawWrappedText(ctx, c.sub, cx + 32, cy + 195, cardW - 64, 30, 1);
+    ctx.font = `500 22px ${fontMain}`;
+    drawWrappedText(ctx, c.sub, cx + 28, cy + 188, cardW - 56, 30, 1);
   });
 
-  // 年度反复执念区
-  const obsTop = gridTop + cardH * 2 + 76;
-  roundRect(ctx, 72, obsTop, W - 144, 270, 28);
-  ctx.fillStyle = p.card;
-  ctx.fill();
-  ctx.strokeStyle = p.border;
-  ctx.stroke();
+  // 年度反复执念 TOP 3
+  const obsTop = gridTop + cardH * 2 + 64;
+  drawBox(ctx, 68, obsTop, W - 136, 260, 24, p.card, p.border, p.pixel, true);
 
-  ctx.fillStyle = p.cyan;
-  ctx.font = "700 28px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText("2026 年度反复追问执念 TOP 3", 108, obsTop + 58);
+  ctx.fillStyle = p.accent;
+  ctx.font = `800 26px ${fontMain}`;
+  ctx.fillText("2026 年度反复追问执念 TOP 3", 102, obsTop + 54);
 
   const obs = stats.topObsessions.length
     ? stats.topObsessions
     : [{ term: stats.topTopic?.name || "日常提问", count: stats.totalUserMsgs, activeDays: stats.activeDays }];
 
   obs.slice(0, 3).forEach((o, idx) => {
-    const oy = obsTop + 122 + idx * 58;
-    ctx.fillStyle = p.accent;
-    ctx.font = "900 32px monospace";
-    ctx.fillText(`0${idx + 1}`, 108, oy);
+    const oy = obsTop + 116 + idx * 56;
+    ctx.fillStyle = p.coral;
+    ctx.font = "900 30px monospace";
+    ctx.fillText(`0${idx + 1}`, 102, oy);
 
     ctx.fillStyle = p.text;
-    ctx.font = "700 34px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-    ctx.fillText(o.term, 174, oy);
+    ctx.font = `800 32px ${fontMain}`;
+    ctx.fillText(o.term, 166, oy);
 
     ctx.fillStyle = p.muted;
-    ctx.font = "500 26px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    ctx.font = `500 24px ${fontMain}`;
     ctx.textAlign = "right";
-    ctx.fillText(`反复提及 ${o.count} 次 · 跨越 ${o.activeDays} 天`, W - 108, oy);
+    ctx.fillText(`提及 ${o.count} 次 · 跨越 ${o.activeDays} 天`, W - 102, oy);
     ctx.textAlign = "left";
   });
 
-  // 毒舌年终判词
-  const roastTop = obsTop + 306;
-  roundRect(ctx, 72, roastTop, W - 144, 360, 28);
-  ctx.fillStyle = p.card;
-  ctx.fill();
-  ctx.strokeStyle = p.border;
-  ctx.stroke();
+  // AI 娘年终判词
+  const roastTop = obsTop + 292;
+  drawBox(ctx, 68, roastTop, W - 136, 354, 24, p.bubble, p.accent, p.pixel, true);
 
-  ctx.fillStyle = p.danger;
-  ctx.font = "700 28px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText("AI 年终反击判词", 108, roastTop + 58);
+  ctx.fillStyle = p.coral;
+  ctx.font = `800 26px ${fontMain}`;
+  ctx.fillText(`${girl.fullName} 的年终反击判词`, 102, roastTop + 54);
 
-  let ry = roastTop + 114;
+  let ry = roastTop + 110;
   ctx.fillStyle = p.text;
-  ctx.font = "500 28px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+  ctx.font = `500 27px ${fontMain}`;
   for (const line of stats.persona.roasts.slice(0, 3)) {
-    const cleanLine = redact ? line : line;
-    ry = drawWrappedText(ctx, `▸ ${cleanLine}`, 108, ry, W - 216, 40, 2) + 12;
+    ry = drawWrappedText(ctx, `▸ ${line}`, 102, ry, W - 204, 39, 2) + 12;
   }
 
-  // 底部 CTA 引导条
+  // 底部标识
   ctx.fillStyle = p.muted;
-  ctx.font = "600 26px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText("100% 浏览器本地离线计算 · 聊天记录绝不上传", 72, H - 110);
+  ctx.font = `600 24px ${fontMain}`;
+  ctx.fillText("100% 浏览器纯本地计算 · 聊天记录绝不上传服务器", 68, H - 104);
   ctx.fillStyle = p.accent;
-  ctx.font = "700 30px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-  ctx.fillText("2026 人机年度体检报告 · 测测你的赛博 PUA 指数", 72, H - 62);
+  ctx.font = `800 28px ${fontMain}`;
+  ctx.fillText(`AI26 人机年度体检 · ${p.pixel ? "PIXEL 卡带版" : "MIRA 手账版"}`, 68, H - 56);
 
-  // 免费试看版水印
   if (watermark) {
     ctx.save();
     ctx.translate(W / 2, H / 2);
     ctx.rotate(-Math.PI / 6);
     ctx.fillStyle = p.text;
     ctx.globalAlpha = 0.08;
-    ctx.font = "900 84px 'PingFang SC', sans-serif";
+    ctx.font = `900 78px ${fontMain}`;
     ctx.textAlign = "center";
-    ctx.fillText("免费试看版 · 5元解锁无水印4K", 0, -260);
-    ctx.fillText("AI WRAPPED 2026 PREVIEW", 0, 20);
-    ctx.fillText("免费试看版 · 5元解锁无水印4K", 0, 300);
+    ctx.fillText("免费试看版 · 5元解锁无水印4K", 0, -240);
+    ctx.fillText("AI26 PREVIEW", 0, 20);
+    ctx.fillText("免费试看版 · 5元解锁无水印4K", 0, 280);
     ctx.restore();
   }
 
   return canvas;
 }
 
-export function downloadSummaryPoster(stats, themeKey, opts = {}) {
-  const canvas = renderSummaryPosterCanvas(stats, themeKey, opts);
+export async function downloadSummaryPoster(stats, opts = {}) {
+  const canvas = await renderSummaryPosterCanvas(stats, opts);
   const url = canvas.toDataURL("image/png");
   const a = document.createElement("a");
   a.href = url;
-  a.download = `2026人机年度体检-${stats.platformLabel}.png`;
+  a.download = `AI26-${getGirl(opts.girlId).name}-${opts.style === "pixel" ? "pixel" : "mira"}.png`;
   a.click();
 }
 
 // ======================================================
-// 3. 9:16 竖版 B站整活短视频实时录制（Canvas + Web Audio + MediaRecorder）
+// 3. AI 娘多表情出镜 9:16 竖版整活短视频（Canvas + Web Audio + MediaRecorder）
 // ======================================================
 
 function easeOutCubic(t) {
   return 1 - Math.pow(1 - Math.max(0, Math.min(1, t)), 3);
 }
 
-export async function generateVerticalVideo(stats, themeKey = "cyber", opts = {}) {
-  const { redact = true, onProgress = () => {} } = opts;
+export async function generateVerticalVideo(stats, opts = {}) {
+  const { style = "mira", dark = false, girlId = "deepseek", redact = true, onProgress = () => {} } = opts;
   if (typeof MediaRecorder === "undefined") {
     throw new Error("当前浏览器不支持 MediaRecorder 视频录制，请使用新版 Chrome / Edge 浏览器。");
   }
 
-  const p = THEME_PALETTES[themeKey] || THEME_PALETTES.cyber;
+  const p = getExportPalette(style, dark);
+  const girl = getGirl(girlId);
+  const isHarsh = stats.harshCount > stats.politeCount || stats.puaIndex >= 50;
+
+  const fontMain = p.pixel
+    ? "'Fusion Pixel 12px Proportional Simplified Chinese', 'PingFang SC', 'Microsoft YaHei', sans-serif"
+    : "'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif";
+
+  const poseNames = ["idle", "type", "think", "hang-surprise", "hang-limp", "cheer", "talk"];
+  const spriteMap = {};
+  await Promise.all(
+    poseNames.map(async (pose) => {
+      spriteMap[pose] = await loadImage(getSpriteUrl(girl.id, pose));
+    })
+  );
+
   const W = 720;
   const H = 1280;
   const FPS = 30;
 
   const scenes = [
     {
-      duration: 2.6,
-      kicker: "2026 人机年度体检档案",
+      duration: 2.8,
+      pose: "idle",
+      kicker: `2026 AI 娘年度审讯 · ${girl.fullName}`,
       big: stats.platformLabel,
-      unit: "纯本地深度审讯报告",
-      sub: `统计区间：${stats.yearLabel} · 共 ${fmtNum(stats.totalSessions)} 场对话`,
+      unit: `${fmtNum(stats.totalSessions)} 场对话全曝光`,
+      sub: girl.greeting,
       accent: p.accent,
     },
     {
       duration: 3.0,
+      pose: "type",
       kicker: "今年你们一共聊了",
       numTarget: stats.totalChars,
       formatNum: (v) => fmtWan(Math.round(v)),
-      unit: "字",
-      sub: `相当于一起写完了 ${stats.booksEquiv} 本《三体》`,
-      accent: p.cyan,
+      unit: `字（≈ ${stats.booksEquiv} 本《三体》）`,
+      sub: `我的键盘键帽都被你敲掉漆了！全年活跃 ${stats.activeDays} 天。`,
+      accent: p.emerald,
     },
     {
       duration: 3.0,
-      kicker: stats.thinkChars > 0 ? "AI 为伺候你烧干的脑细胞" : "你今年把 AI 打回重做了",
+      pose: "think",
+      kicker: stats.thinkChars > 0 ? "为了伺候你，我后台思考链烧了" : "你把我的回答打回重做了",
       numTarget: stats.thinkChars > 0 ? stats.thinkChars : stats.regenerateCount,
       formatNum: (v) => (stats.thinkChars > 0 ? fmtWan(Math.round(v)) : `${Math.round(v)} 次`),
-      unit: stats.thinkChars > 0 ? "字思考链" : "重生成分支",
+      unit: stats.thinkChars > 0 ? "字内心戏" : "重生成分支",
       sub:
         stats.thinkChars > 0
-          ? `外加不满意点击重生成 ${stats.regenerateCount} 次`
-          : `活跃 ${stats.activeDays} 天，最长连聊 ${stats.streak.days} 天`,
+          ? `外加不满意点击重生成打回 ${stats.regenerateCount} 次，机房风扇已起飞！`
+          : `最长连续找我聊了 ${stats.streak.days} 天不带断签。`,
       accent: p.accent,
     },
     {
       duration: 3.4,
+      pose: "hang-surprise",
       kicker: stats.lateNightObsession
-        ? `凌晨 0–5 点，你光「${stats.lateNightObsession.term}」这一件事就问了`
-        : "凌晨 0–5 点深夜破防时刻",
+        ? `凌晨 0–5 点，光「${stats.lateNightObsession.term}」你就问了`
+        : "凌晨 0–5 点，你把我摇醒了",
       numTarget: stats.lateNightObsession ? stats.lateNightObsession.count : stats.lateNightCount,
       formatNum: (v) => `${Math.round(v)} 次`,
-      unit: stats.lateNightObsession ? `全年深夜共摇醒 AI ${stats.lateNightCount} 次` : "摇醒 AI",
+      unit: stats.lateNightObsession ? `深夜共破防 ${stats.lateNightCount} 次` : "深夜惊醒",
       sub: stats.latestNight
         ? `最晚记录：${stats.latestNight.date.slice(5)} 凌晨 ${stats.latestNight.time} · ${redact ? stats.latestNight.maskedTitle : stats.latestNight.title}`
-        : `深夜占比 ${stats.lateNightPct}%，作息居然还挺健康`,
-      accent: p.danger,
+        : `深夜占比 ${stats.lateNightPct}%，居然是个早睡好宝宝`,
+      accent: p.coral,
     },
     {
       duration: 3.2,
+      pose: isHarsh ? "hang-limp" : "cheer",
       kicker: "赛博 PUA 指数鉴定",
       numTarget: stats.puaIndex,
       formatNum: (v) => `${Math.round(v)}%`,
-      unit: stats.harshCount > stats.politeCount ? "甲方压迫感拉满" : "难得的赛博好人",
-      sub: `礼貌用语 ${stats.politeCount} 次  VS  不对/重写/别废话 ${stats.harshCount} 次`,
-      accent: p.danger,
+      unit: isHarsh ? "冷血甲方压迫感拉满" : "难得的赛博菩萨",
+      sub: `礼貌用语 ${stats.politeCount} 次 VS 不对/重写/别废话 ${stats.harshCount} 次`,
+      accent: isHarsh ? p.coral : p.emerald,
     },
     {
       duration: 3.4,
-      kicker: "2026 年度专属人机称号",
+      pose: isHarsh ? "talk" : "cheer",
+      kicker: `${girl.fullName} 盖章认证`,
       big: stats.persona.title,
       unit: stats.persona.badge,
       sub: stats.persona.roasts[0] || stats.persona.subtitle,
@@ -514,12 +629,9 @@ export async function generateVerticalVideo(stats, themeKey = "cyber", opts = {}
   const videoStream = canvas.captureStream(FPS);
   const audioBundle = createRecordingAudioTrack(totalDuration + 0.5);
   const tracks = [...videoStream.getVideoTracks()];
-  if (audioBundle?.stream) {
-    tracks.push(...audioBundle.stream.getAudioTracks());
-  }
+  if (audioBundle?.stream) tracks.push(...audioBundle.stream.getAudioTracks());
   const mixedStream = new MediaStream(tracks);
 
-  // 优先输出 MP4（Chrome 126+ 原生支持，B站/手机直接发），不支持则回退 WebM
   const mimeCandidates = [
     "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
     "video/mp4",
@@ -543,8 +655,7 @@ export async function generateVerticalVideo(stats, themeKey = "cyber", opts = {}
   const donePromise = new Promise((resolve, reject) => {
     recorder.onstop = () => {
       audioBundle?.close();
-      const blob = new Blob(chunks, { type: mimeType || "video/webm" });
-      resolve({ blob, ext, mimeType });
+      resolve({ blob: new Blob(chunks, { type: mimeType || "video/webm" }), ext });
     };
     recorder.onerror = (e) => {
       audioBundle?.close();
@@ -553,11 +664,9 @@ export async function generateVerticalVideo(stats, themeKey = "cyber", opts = {}
   });
 
   recorder.start(250);
-
   const startTime = performance.now();
 
   function drawFrame(elapsedSec) {
-    // 找当前场景
     let acc = 0;
     let sceneIdx = scenes.length - 1;
     let localT = 0;
@@ -572,98 +681,88 @@ export async function generateVerticalVideo(stats, themeKey = "cyber", opts = {}
 
     const sc = scenes[sceneIdx];
     const progress = Math.min(1, localT / sc.duration);
-    const enter = easeOutCubic(Math.min(1, localT / 0.55));
-    const exitFade = localT > sc.duration - 0.3 ? Math.max(0, (sc.duration - localT) / 0.3) : 1;
+    const enter = easeOutCubic(Math.min(1, localT / 0.5));
+    const exitFade = localT > sc.duration - 0.28 ? Math.max(0, (sc.duration - localT) / 0.28) : 1;
 
-    // 背景
+    // 背景与点阵
     const grad = ctx.createLinearGradient(0, 0, W, H);
     grad.addColorStop(0, p.bg1);
     grad.addColorStop(1, p.bg2);
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, W, H);
 
-    // 动态呼吸光斑
-    const pulseX = W * (0.5 + Math.sin(elapsedSec * 0.9 + sceneIdx) * 0.25);
-    const pulseY = H * (0.38 + Math.cos(elapsedSec * 0.7) * 0.08);
-    const rad = ctx.createRadialGradient(pulseX, pulseY, 20, pulseX, pulseY, 390);
-    rad.addColorStop(0, sc.accent + "36");
-    rad.addColorStop(1, "transparent");
-    ctx.fillStyle = rad;
-    ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = p.border;
+    ctx.globalAlpha = 0.28;
+    for (let gy = 28; gy < H; gy += 32) {
+      for (let gx = 28; gx < W; gx += 32) {
+        ctx.fillRect(gx, gy, p.pixel ? 3 : 2, p.pixel ? 3 : 2);
+      }
+    }
+    ctx.globalAlpha = 1;
 
-    // 顶部进度条（Stories 风格）
+    // 顶部 Stories 进度条
     const barGap = 8;
     const barW = (W - 72 - barGap * (scenes.length - 1)) / scenes.length;
     for (let i = 0; i < scenes.length; i++) {
       const bx = 36 + i * (barW + barGap);
-      ctx.fillStyle = "rgba(255,255,255,0.18)";
-      roundRect(ctx, bx, 46, barW, 5, 3);
-      ctx.fill();
+      drawBox(ctx, bx, 42, barW, 6, 3, p.card, null, p.pixel, false);
       const fillRatio = i < sceneIdx ? 1 : i === sceneIdx ? progress : 0;
       if (fillRatio > 0) {
-        ctx.fillStyle = sc.accent;
-        roundRect(ctx, bx, 46, barW * fillRatio, 5, 3);
-        ctx.fill();
+        drawBox(ctx, bx, 42, barW * fillRatio, 6, 3, sc.accent, null, p.pixel, false);
       }
     }
 
     ctx.save();
     ctx.globalAlpha = enter * exitFade;
-    const slideOffset = (1 - enter) * 42;
+    const slideOffset = (1 - enter) * 36;
+
+    // 上半区：AI 娘动态出镜舞台框
+    const bobY = Math.sin(elapsedSec * 4.5) * 6;
+    drawBox(ctx, 185, 110 + slideOffset * 0.5, 350, 340, 26, p.bubble, sc.accent, p.pixel, true);
+    drawSprite(ctx, spriteMap[sc.pose], W / 2, 280 + bobY + slideOffset * 0.5, 305, p.pixel);
 
     // 小标题
     ctx.fillStyle = sc.accent;
-    ctx.font = "700 28px 'PingFang SC', 'Microsoft YaHei', sans-serif";
+    ctx.font = `800 26px ${fontMain}`;
     ctx.textAlign = "center";
-    ctx.fillText(sc.kicker, W / 2, 370 + slideOffset);
+    ctx.fillText(sc.kicker, W / 2, 530 + slideOffset);
 
-    // 主视觉大字（数字滚动动效）
+    // 核心大字
     const displayVal =
       typeof sc.numTarget === "number"
-        ? sc.formatNum(sc.numTarget * easeOutCubic(Math.min(1, localT / 1.1)))
+        ? sc.formatNum(sc.numTarget * easeOutCubic(Math.min(1, localT / 1.05)))
         : sc.big;
 
     ctx.fillStyle = p.text;
-    const fontSize = displayVal.length > 8 ? 58 : displayVal.length > 5 ? 78 : 108;
-    ctx.font = `900 ${fontSize}px 'PingFang SC', 'Microsoft YaHei', sans-serif`;
-    ctx.fillText(displayVal, W / 2, 515 + slideOffset);
+    const fontSize = displayVal.length > 8 ? 52 : displayVal.length > 5 ? 72 : 96;
+    ctx.font = `900 ${fontSize}px ${fontMain}`;
+    ctx.fillText(displayVal, W / 2, 650 + slideOffset);
 
-    // 单位 / 标签胶囊
     ctx.fillStyle = sc.accent;
-    ctx.font = "700 32px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-    ctx.fillText(sc.unit, W / 2, 595 + slideOffset);
+    ctx.font = `700 30px ${fontMain}`;
+    ctx.fillText(sc.unit, W / 2, 725 + slideOffset);
 
-    // 底部文案卡片
-    roundRect(ctx, 56, 690 + slideOffset * 1.2, W - 112, 230, 26);
-    ctx.fillStyle = p.card;
-    ctx.fill();
-    ctx.strokeStyle = sc.accent + "66";
-    ctx.lineWidth = 2;
-    ctx.stroke();
-
+    // 底部 AI 娘吐槽对话气泡
+    drawBox(ctx, 54, 790 + slideOffset * 1.1, W - 108, 220, 24, p.card, p.border, p.pixel, true);
     ctx.textAlign = "left";
     ctx.fillStyle = p.text;
-    ctx.font = "500 28px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-    drawWrappedText(ctx, sc.sub, 92, 765 + slideOffset * 1.2, W - 184, 44, 3);
+    ctx.font = `600 27px ${fontMain}`;
+    drawWrappedText(ctx, `「${sc.sub}」`, 88, 862 + slideOffset * 1.1, W - 176, 44, 3);
 
-    // 尾页 CTA
     if (sc.isOutro) {
-      roundRect(ctx, 130, 980, W - 260, 74, 37);
-      ctx.fillStyle = p.accent;
-      ctx.fill();
+      drawBox(ctx, 120, 1054, W - 240, 72, 36, p.accent, null, p.pixel, true);
       ctx.textAlign = "center";
-      ctx.fillStyle = "#0a0c10";
-      ctx.font = "900 28px 'PingFang SC', 'Microsoft YaHei', sans-serif";
-      ctx.fillText("搜「2026人机年度体检」测你的", W / 2, 1028);
+      ctx.fillStyle = "#ffffff";
+      ctx.font = `900 26px ${fontMain}`;
+      ctx.fillText("搜「AI26人机年度体检」测你的", W / 2, 1100);
     }
 
     ctx.restore();
 
-    // 底部固定角标
     ctx.textAlign = "center";
     ctx.fillStyle = p.muted;
-    ctx.font = "500 21px 'PingFang SC', monospace";
-    ctx.fillText("AI WRAPPED 2026 · 100% 本地离线生成", W / 2, H - 56);
+    ctx.font = `600 20px monospace`;
+    ctx.fillText(`AI26 · ${girl.name.toUpperCase()} · 100% 本地离线生成`, W / 2, H - 48);
     ctx.textAlign = "left";
   }
 
@@ -688,7 +787,7 @@ export async function generateVerticalVideo(stats, themeKey = "cyber", opts = {}
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `2026人机年度体检竖版视频-${stats.platformLabel}.${finalExt}`;
+  a.download = `AI26-${girl.name}-竖版视频-${style}.${finalExt}`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
   return { ext: finalExt, sizeMB: (blob.size / 1024 / 1024).toFixed(2) };
@@ -703,7 +802,7 @@ export function downloadRawStatsJson(stats) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `2026人机年度体检-统计数据.json`;
+  a.download = "AI26-人机年度体检-统计数据.json";
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
@@ -725,6 +824,7 @@ export function downloadRawStatsCsv(stats) {
     ["活跃天数", stats.activeDays],
     ["最长连续对话天数", stats.streak.days],
     ["凌晨0-5点对话次数", stats.lateNightCount],
+    ["凌晨反复追问执念", stats.lateNightObsession ? `${stats.lateNightObsession.term}(${stats.lateNightObsession.count}次)` : "无"],
     ["年度专属称号", stats.persona.title],
     ...stats.monthly.map((c, i) => [`${i + 1}月提问数`, c]),
     ...stats.topKeywords.map((k, i) => [`高频词TOP${i + 1}:${k.term}`, k.count]),
@@ -734,7 +834,7 @@ export function downloadRawStatsCsv(stats) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `2026人机年度体检-汇总表格.csv`;
+  a.download = "AI26-人机年度体检-汇总表格.csv";
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
