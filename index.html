@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="cyber">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>2026 人机年度体检报告 · DeepSeek / ChatGPT / Claude 纯本地解析</title>
+  <meta name="description" content="把今年和 DeepSeek / ChatGPT / Claude 的聊天记录拖进来，100% 浏览器纯本地计算，绝不上传服务器：测出你的赛博 PUA 指数、凌晨三点破防时刻、AI 思考链烧干字数，一键导出高清长图与 9:16 竖版整活视频。">
+  <link rel="stylesheet" href="./css/style.css">
+</head>
+<body>
+
+  <!-- ==================== 首页：Landing ==================== -->
+  <div id="landingView" class="landing">
+    <header class="site-nav">
+      <div class="container nav-inner">
+        <a class="brand" href="#" id="brandHome">
+          <span class="brand-mark">AI26</span>
+          <span class="brand-name">人机年度体检</span>
+        </a>
+        <nav class="nav-links">
+          <a href="#features">报告看点</a>
+          <a href="#guide">导出教程</a>
+          <a href="#pricing">解锁说明</a>
+          <button type="button" class="btn btn-ghost btn-sm" id="navRedeemBtn">输入兑换码</button>
+          <button type="button" class="btn btn-gold btn-sm" id="navDemoBtn">看一份示例</button>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero">
+        <div class="trust-pill">
+          <span class="dot"></span>
+          100% 浏览器纯本地计算 · 断网可运行 · 聊天记录绝不上传服务器
+        </div>
+        <h1>你的 2026 年，到底把 AI 折磨成了什么样？</h1>
+        <p class="hero-lead">
+          支持 <b>DeepSeek</b>、<b>ChatGPT</b>、<b>Claude</b> 官方导出包（可多选合并）。
+          10 秒生成 13 页互动体检报告：深度思考链烧干字数、赛博 PUA 指数、凌晨 0–5 点破防实录、年度执念词，并支持一键导出 <b>9:16 竖版 B站整活视频</b>。
+        </p>
+
+        <!-- 年份选择器 -->
+        <div class="year-switch" role="group" aria-label="统计范围">
+          <button type="button" class="pill-btn active" data-year="2026">仅统计 2026 年</button>
+          <button type="button" class="pill-btn" data-year="all">统计全部历史</button>
+        </div>
+
+        <!-- 拖拽上传区 -->
+        <div id="dropZone" class="drop-zone" tabindex="0" role="button" aria-label="拖入或点击选择导出文件">
+          <input id="fileInput" type="file" accept=".json,.jsonl,.zip,.md,.markdown,.txt,.csv,.html,.htm" multiple hidden>
+          <div class="drop-icon">ZIP / JSON / MD / TXT / CSV / HTML</div>
+          <h3>把 DeepSeek / ChatGPT / Claude 等任意对话导出文件拖到这里</h3>
+          <p>兼容官方压缩包、浏览器插件导出（JSON / Markdown / TXT / CSV / HTML），支持多选合并 · 纯本地计算不上传</p>
+          <div class="drop-actions">
+            <button type="button" class="btn btn-gold btn-lg" id="pickFileBtn">选择导出文件</button>
+            <button type="button" class="btn btn-ghost btn-lg" id="openPasteBtn">直接粘贴文本 / JSON</button>
+            <button type="button" class="btn btn-ghost btn-lg" id="heroDemoBtn">先看 2026 示例报告</button>
+          </div>
+          <p id="parseStatus" class="parse-status" hidden></p>
+        </div>
+      </section>
+
+      <!-- 核心卖点预告 -->
+      <section id="features" class="section">
+        <div class="section-head">
+          <span class="kicker">REPORT HIGHLIGHTS</span>
+          <h2>13 页专治“电子失忆”的人机审讯档案</h2>
+        </div>
+        <div class="feature-grid">
+          <article class="feat-card">
+            <span class="feat-tag">DEEPSEEK 专属炸点</span>
+            <h3>思考链脑细胞烧干指数</h3>
+            <p>精准统计 DeepSeek-R1 <code>THINK</code> 内心戏字数与你点击「重生成」打回的次数，算算机房风扇为你转了多久。</p>
+          </article>
+          <article class="feat-card">
+            <span class="feat-tag">B站弹幕爆点</span>
+            <h3>赛博 PUA 光谱鉴定</h3>
+            <p>自动比对你说「谢谢/辛苦了」与「不对/重写/别废话」的次数，精准判定你是赛博菩萨还是冷血甲方。</p>
+          </article>
+          <article class="feat-card">
+            <span class="feat-tag">深夜破防实录</span>
+            <h3>凌晨 0–5 点与年度执念</h3>
+            <p>24 小时作息热力分布 + 全年最晚一次熬夜精准时间戳 + 你反复追问了几十次的年度高频执念词。</p>
+          </article>
+          <article class="feat-card">
+            <span class="feat-tag">一键发动态 / 视频</span>
+            <h3>3 套高定皮肤 + 9:16 竖版视频</h3>
+            <p>暗夜终端 / 红黑审讯档案 / 暖纸杂志随时切换，浏览器本地直出 4K 总结长图与带合成 BGM 的竖版短视频。</p>
+          </article>
+        </div>
+      </section>
+
+      <!-- 3步导出教程 -->
+      <section id="guide" class="section">
+        <div class="section-head">
+          <span class="kicker">HOW TO EXPORT</span>
+          <h2>30 秒拿到官方聊天记录导出包</h2>
+        </div>
+        <div class="guide-tabs">
+          <button type="button" class="tab-btn active" data-guide="deepseek">DeepSeek</button>
+          <button type="button" class="tab-btn" data-guide="chatgpt">ChatGPT</button>
+          <button type="button" class="tab-btn" data-guide="claude">Claude</button>
+          <button type="button" class="tab-btn" data-guide="other">插件 / MD / Kimi / 豆包</button>
+        </div>
+        <div class="guide-box" id="guideContent"></div>
+      </section>
+
+      <!-- 免费 vs 5元解锁说明 -->
+      <section id="pricing" class="section">
+        <div class="section-head">
+          <span class="kicker">TRANSPARENT PRICING</span>
+          <h2>先免费体检，觉得扎心再花 5 块钱带走全套</h2>
+        </div>
+        <div class="price-grid">
+          <div class="price-card">
+            <div class="price-top">
+              <h3>免费试看版</h3>
+              <div class="price-num">¥0</div>
+            </div>
+            <ul>
+              <li>100% 本地解析 DeepSeek / ChatGPT / Claude</li>
+              <li>免费解锁前 6 页核心报告（含 PUA 鉴定 &amp; 凌晨破防）</li>
+              <li>免费下载带试看水印的基础诊断长图</li>
+              <li>支持自由切换 3 套视觉皮肤与隐私打码</li>
+            </ul>
+            <button type="button" class="btn btn-ghost btn-full" id="pricingDemoBtn">立即试看示例</button>
+          </div>
+          <div class="price-card featured">
+            <div class="price-top">
+              <h3>完整交付版 <span class="hot-badge">5 元一次</span></h3>
+              <div class="price-num">¥5</div>
+            </div>
+            <ul>
+              <li>解锁全部 <b>13 页完整人机档案</b>（执念词、主题雷达、月度曲线、年终判词）</li>
+              <li>一键导出 <b>9:16 带 BGM 竖版整活视频</b>（直接发 B站 / 抖音 / 小红书）</li>
+              <li>导出 <b>无水印 4K 高清总结长图</b> + 脱敏好友分享链接</li>
+              <li>打包下载完整原始统计 <b>CSV 表格 &amp; JSON 数据</b></li>
+            </ul>
+            <div class="price-btns">
+              <button type="button" class="btn btn-gold btn-full" id="pricingUnlockBtn">去付款 / 输入兑换码</button>
+            </div>
+            <p class="demo-tip">站长体验/拍视频测试码：<code>AI26-BILI-DEMO</code>（上线前可在 <code>js/redeem.js</code> 移除）</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-foot">
+      <div class="container foot-inner">
+        <p><b>AI26 人机年度体检</b> · 非官方开源风格独立工具，与 DeepSeek、OpenAI、Anthropic 无关。</p>
+        <p class="foot-sub">所有解析、图表渲染与视频合成均在你的本地浏览器完成，不收集、不上传、不存储任何聊天原文。</p>
+      </div>
+    </footer>
+  </div>
+
+  <!-- ==================== 报告视图：13 页全屏交互体验 ==================== -->
+  <div id="reportView" class="report-shell" hidden>
+    <!-- 顶部控制栏 -->
+    <header class="report-topbar">
+      <div class="rt-left">
+        <button type="button" class="icon-btn" id="backHomeBtn" title="返回首页">← 返回</button>
+        <span class="rt-progress" id="slideCounter">01 / 13</span>
+        <span class="shared-pill" id="sharedBanner" hidden>好友脱敏分享版</span>
+      </div>
+      <div class="rt-right">
+        <div class="theme-pills" role="group" aria-label="切换风格">
+          <button type="button" class="mini-pill active" data-set-theme="cyber">暗夜</button>
+          <button type="button" class="mini-pill" data-set-theme="dossier">档案</button>
+          <button type="button" class="mini-pill" data-set-theme="editorial">纸刊</button>
+        </div>
+        <button type="button" class="icon-btn" id="redactToggleBtn" title="对会话标题进行隐私打码">打码:开</button>
+        <button type="button" class="icon-btn" id="bgmToggleBtn" title="背景音乐开关">音乐:关</button>
+        <button type="button" class="icon-btn" id="autoPlayBtn" title="自动翻页播放">自动:关</button>
+        <button type="button" class="btn btn-gold btn-xs" id="topExportBtn">导出 / 解锁</button>
+      </div>
+    </header>
+
+    <!-- 顶部 Stories 进度条 -->
+    <div class="story-bars" id="storyBars"></div>
+
+    <!-- 幻灯片舞台 -->
+    <main class="stage" id="slideStage"></main>
+
+    <!-- 底部翻页控件 -->
+    <footer class="report-bottombar">
+      <button type="button" class="nav-arrow" id="prevSlideBtn">↑ 上一页</button>
+      <div class="nav-hint" id="navHint">滚轮 / 方向键 / 左右滑动翻页</div>
+      <button type="button" class="nav-arrow primary" id="nextSlideBtn">下一页 ↓</button>
+    </footer>
+  </div>
+
+  <!-- ==================== 弹窗：直接粘贴文本 / JSON ==================== -->
+  <div id="pasteModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="pasteTitle">
+    <div class="modal-box">
+      <button type="button" class="modal-close" data-close-modal="pasteModal" aria-label="关闭">×</button>
+      <span class="kicker">PASTE &amp; PARSE</span>
+      <h2 id="pasteTitle">直接粘贴聊天记录或 JSON</h2>
+      <p class="modal-desc">支持粘贴任意 JSON、Markdown（<code>## User / ## DeepSeek</code>）、CSV 或纯文本问答（<code>用户：/ 助手：</code>），纯本地解析。</p>
+      <textarea id="pasteTextarea" rows="8" style="width:100%;padding:12px;border-radius:12px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-family:monospace;font-size:13px;resize:vertical;" placeholder="例如：&#10;2026-03-14 03:22&#10;用户：Python 报错怎么修&#10;DeepSeek：把完整报错日志贴给我看看…"></textarea>
+      <div style="margin-top:12px;display:flex;gap:10px;justify-content:flex-end;">
+        <button type="button" class="btn btn-ghost" data-close-modal="pasteModal">取消</button>
+        <button type="button" class="btn btn-gold" id="pasteSubmitBtn">本地解析生成报告</button>
+      </div>
+      <p id="pasteMsg" class="modal-msg" hidden></p>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗：5 元兑换码解锁 ==================== -->
+  <div id="redeemModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="redeemTitle">
+    <div class="modal-box">
+      <button type="button" class="modal-close" data-close-modal="redeemModal" aria-label="关闭">×</button>
+      <span class="kicker">UNLOCK FULL REPORT</span>
+      <h2 id="redeemTitle">5 元解锁完整版 + 竖版视频</h2>
+      <p class="modal-desc">
+        解锁全部 13 页深度剖析、无水印 4K 总结长图、9:16 带 BGM 竖版整活视频，以及完整 CSV / JSON 原始数据。
+      </p>
+
+      <div class="step-card">
+        <div class="step-num">1</div>
+        <div class="step-body">
+          <h4>获取 5 元兑换码</h4>
+          <p>付款后页面与邮箱会自动弹出 <code>AI26-XXXX-XXXX</code> 兑换码。</p>
+          <div class="buy-row">
+            <a id="buyWebLink" class="btn btn-gold" href="#" target="_blank" rel="noopener">去 16688 付款 · 5 元</a>
+            <a id="buyBiliLink" class="btn btn-ghost" href="#" target="_blank" rel="noopener">去 B站小店购买</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="step-card">
+        <div class="step-num">2</div>
+        <div class="step-body">
+          <h4>粘贴兑换码，立即解锁</h4>
+          <form id="redeemForm" class="redeem-form" novalidate>
+            <input id="redeemInput" type="text" placeholder="输入兑换码，例如 AI26-BILI-DEMO" autocomplete="off" spellcheck="false" maxlength="32">
+            <button type="submit" class="btn btn-gold">立即验证解锁</button>
+          </form>
+          <p id="redeemMsg" class="modal-msg" hidden></p>
+          <p class="tiny-hint">内测体验可直接输入 <code>AI26-BILI-DEMO</code> 查看全功能交付效果。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 弹窗：导出与分享中心 ==================== -->
+  <div id="exportModal" class="modal" hidden role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+    <div class="modal-box">
+      <button type="button" class="modal-close" data-close-modal="exportModal" aria-label="关闭">×</button>
+      <span class="kicker">EXPORT &amp; SHARE</span>
+      <h2 id="exportTitle">导出报告与 B站整活素材</h2>
+      <p class="modal-desc" id="exportLockHint"></p>
+
+      <div class="export-list">
+        <button type="button" class="export-item" id="expVideoBtn">
+          <div>
+            <strong>生成 9:16 竖版整活短视频（含合成 BGM）</strong>
+            <span id="expVideoSub">18 秒动态数据快剪，直接发 B站 / 抖音 / 朋友圈</span>
+          </div>
+          <em class="badge-pro" id="expVideoBadge">5元版</em>
+        </button>
+
+        <button type="button" class="export-item" id="expPosterCleanBtn">
+          <div>
+            <strong>下载 4K 无水印总结长图 (PNG)</strong>
+            <span>1080×1920 高清海报，自动匹配当前所选视觉皮肤</span>
+          </div>
+          <em class="badge-pro" id="expPosterBadge">5元版</em>
+        </button>
+
+        <button type="button" class="export-item" id="expPosterFreeBtn">
+          <div>
+            <strong>免费下载试看版诊断长图 (带水印 PNG)</strong>
+            <span>零门槛出图，适合发群聊 / 评论区晒单</span>
+          </div>
+          <em class="badge-free">免费</em>
+        </button>
+
+        <button type="button" class="export-item" id="expShareLinkBtn">
+          <div>
+            <strong>复制「脱敏分享链接」发给好友</strong>
+            <span>不含聊天原文，好友点开后底部自动带「测测我的」按钮</span>
+          </div>
+          <em class="badge-free">裂变分享</em>
+        </button>
+
+        <div class="export-raw-row">
+          <button type="button" class="btn btn-ghost btn-sm" id="expCsvBtn">导出汇总表格 (.csv)</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="expJsonBtn">导出原始统计 (.json)</button>
+        </div>
+      </div>
+
+      <div id="videoProgressWrap" class="video-progress" hidden>
+        <div class="vp-bar"><i id="videoProgressFill"></i></div>
+        <p id="videoProgressText">正在本地渲染 9:16 视频并合成 BGM… 0%</p>
+      </div>
+      <p id="exportMsg" class="modal-msg" hidden></p>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
